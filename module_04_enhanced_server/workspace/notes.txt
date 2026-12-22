@@ -1,0 +1,4 @@
+MCP notes
+- Client asks, server provides.
+- Tools are actions, resources are data, prompts are templates.
+- Keep file access inside this workspace.

@@ -30,7 +30,13 @@ from module_03_integration.tracing import (  # noqa: E402
     print_tools_by_server,
     run_agent_and_trace,
 )
-from shared.helpers import configure_console, load_environment, print_header  # noqa: E402
+from shared.helpers import (  # noqa: E402
+    configure_console,
+    load_environment,
+    print_header,
+    print_tools,
+    tool_result_text,
+)
 from shared.logging_config import setup_logging  # noqa: E402
 
 MENU = """
@@ -41,14 +47,21 @@ MENU = """
 [5] Module 2 - Send a request to the ReAct agent
 [6] Module 3 - Run a multi-server scenario
 [7] Show configuration
+[8] Module 4 - Hello World server ("hello from mcp")
+[9] Module 4 - Enhanced client (Tools/Resources/Prompts)
+[10] Module 4 - Advanced client (HTTP + Roots/Sampling/Elicitation)
 [0] Exit
 """
 
 
-def _run_script(relative_path: str, env: dict[str, str] | None = None) -> int:
+def _run_script(
+    relative_path: str,
+    env: dict[str, str] | None = None,
+    args: list[str] | None = None,
+) -> int:
     script = ROOT / relative_path
     return subprocess.run(
-        [sys.executable, str(script)],
+        [sys.executable, str(script), *(args or [])],
         cwd=str(ROOT),
         env={**os.environ, "PYTHONUTF8": "1", **(env or {})},
         check=False,
@@ -146,6 +159,64 @@ def _agent_chat() -> None:
     asyncio.run(flow())
 
 
+async def _hello_world_demo() -> None:
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    server = ROOT / "module_04_enhanced_server" / "hello_server.py"
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=[str(server)],
+        cwd=str(ROOT),
+        env={**os.environ, "PYTHONUTF8": "1"},
+    )
+    async with stdio_client(params) as (read_stream, write_stream):
+        async with ClientSession(read_stream, write_stream) as session:
+            init = await session.initialize()
+            print(f"Server: {init.server_info.name} {init.server_info.version}")
+            print_tools((await session.list_tools()).tools)
+            result = await session.call_tool("hello", {})
+            print(f"Tool result: {tool_result_text(result)}")
+
+
+def _run_advanced_demo() -> None:
+    port = 8021
+    workspace = ROOT / "module_04_enhanced_server" / "workspace"
+    env = {
+        "MCP_ALLOW_WRITES": "1",
+        "MCP_WORKSPACE": str(workspace),
+        "PYTHONUTF8": "1",
+    }
+    server = subprocess.Popen(
+        [
+            sys.executable,
+            str(ROOT / "module_04_enhanced_server/enhanced_server.py"),
+            "--transport",
+            "streamable-http",
+            "--port",
+            str(port),
+        ],
+        cwd=str(ROOT),
+        env={**os.environ, **env},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        _wait_for_port(port)
+        print(f"Enhanced MCP server started on http://127.0.0.1:{port}/mcp")
+        _run_script(
+            "module_04_enhanced_server/client_advanced.py",
+            {"MCP_AUTO_APPROVE": os.getenv("MCP_AUTO_APPROVE", "0")},
+            ["--url", f"http://127.0.0.1:{port}/mcp"],
+        )
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            server.kill()
+
+
 def _run_scenario_menu() -> None:
     list_scenarios()
     raw = input("Scenario number (1-4): ").strip()
@@ -181,6 +252,9 @@ def main() -> int:
         "5": _agent_chat,
         "6": _run_scenario_menu,
         "7": _show_configuration,
+        "8": lambda: asyncio.run(_hello_world_demo()),
+        "9": lambda: _run_script("module_04_enhanced_server/client.py"),
+        "10": _run_advanced_demo,
     }
 
     while True:

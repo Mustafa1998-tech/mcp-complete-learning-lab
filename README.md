@@ -4,6 +4,8 @@
 
 1. **Run Existing MCP Servers** — الاتصال بخوادم MCP الموجودة واستخدام أدواتها.
 2. **Build an MCP Application** — بناء تطبيق MCP ووكيل ReAct باستخدام LangGraph.
+3. **Build an Enhanced MCP Server** — خادم يعرض Tools وResources وPrompts مع Roots
+   وSampling وElicitation وصلاحيات ملفات آمنة.
 
 ينتقل المشروع من أبسط اتصال Client/Server إلى وكيل ذكي يختار أدواته من
 **عدة خوادم MCP** لتنفيذ طلب واحد.
@@ -17,13 +19,14 @@
 
 ## 1. ما هذا المشروع؟
 
-ثلاث وحدات متدرجة:
+أربع وحدات متدرجة:
 
 | الوحدة | ماذا تبني؟ |
 |---|---|
 | `module_01_existing_servers` | عملاء MCP عبر STDIO وStreamable HTTP + تكامل Context7 |
 | `module_02_mcp_application` | MCP Manager + Tool Adapter + LangGraph ReAct agent |
 | `module_03_integration` | أربعة سيناريوهات متعددة الخوادم |
+| `module_04_enhanced_server` | خادم MCP موسّع: Tools/Resources/Prompts + Roots/Sampling/Elicitation |
 
 والنتيجة التعليمية مستويان:
 
@@ -138,6 +141,15 @@ MCP-Complete-Learning-Lab/
 │   ├── tracing.py
 │   └── README.md
 │
+├── module_04_enhanced_server/
+│   ├── hello_server.py          ← Hello World: "hello from mcp"
+│   ├── enhanced_server.py       ← Tools + Resources + Prompts
+│   ├── permissions.py           ← sandbox وسياسة الكتابة
+│   ├── client.py                ← عميل القدرات الثلاث
+│   ├── client_advanced.py       ← Roots + Sampling + Elicitation
+│   ├── README.md
+│   └── workspace/               ← المساحة الوحيدة المسموحة للملفات
+│
 ├── local_servers/
 │   ├── demo_server.py
 │   └── README.md
@@ -147,6 +159,7 @@ MCP-Complete-Learning-Lab/
 │   ├── test_http.py
 │   ├── test_mcp_manager.py
 │   ├── test_agent.py
+│   ├── test_enhanced_server.py
 │   └── test_external.py
 │
 └── shared/
@@ -487,7 +500,81 @@ python module_03_integration\scenarios.py --scenario 4
 
 ---
 
-## 10. إعداد الـ LLM (اختياري)
+## 10. Module 4 — Build an Enhanced MCP Server
+
+هذه الوحدة تنقلك من خادم يعرض أداة واحدة إلى خادم يعرض **Tools
+وResources وPrompts** ويتعامل مع **Roots وSampling وElicitation** بصلاحيات
+مقيدة. التفاصيل الكاملة في `module_04_enhanced_server/README.md`.
+
+### التمرين 4.1: Hello World MCP Server
+
+- **What:** خادم MCP بأداة واحدة `hello`.
+- **Why:** التأكد من دورة server → tool → client قبل التعقيد.
+- **How:** `MCPServer` + `@mcp.tool()` + `mcp.run(transport="stdio")`.
+- **Expect:** `hello from mcp`.
+- **Verify:** من القائمة: `python main.py` ثم الخيار `8`.
+
+### التمرين 4.2: Enhanced MCP Server
+
+- **What:** خادم يعرض أدوات وموارد وقوالب، مع sandbox للملفات.
+- **Why:** لفهم الفرق بين Action (Tool) وData (Resource) وTemplate (Prompt)،
+  وكيف تُقيّد الصلاحيات.
+- **How:** `@mcp.tool()` و`@mcp.resource("workspace://files/{path}")`
+  و`@mcp.prompt()`، مع `permissions.py` الذي يرفض المسارات المطلقة و`..`
+  والهروب عبر symlinks.
+- **Expect:**
+
+| القدرة | أمثلة |
+|---|---|
+| Tools | `list_files`, `read_file`, `write_file`, `delete_file`, `client_roots`, `summarize_file` |
+| Resources | `workspace://info`, `workspace://files/{path}` |
+| Prompts | `review_file` |
+
+- **Verify:** `python -m pytest tests\test_enhanced_server.py -q`.
+
+### التمرين 4.3: Custom MCP Client
+
+- **What:** عميل يكتشف القدرات الثلاث ويستخدمها.
+- **Why:** للتأكد أن الخادم يعمل من منظور عميل حقيقي لا من الاختبارات فقط.
+- **How:** `list_tools` + `list_resources` + `list_resource_templates` +
+  `list_prompts` + `read_resource` + `get_prompt` + `call_tool`.
+- **Expect:** قراءة README، وعرض قالب المراجعة، ورفض الكتابة بدون صلاحية،
+  ورفض مسار `../`.
+- **Verify:** `python module_04_enhanced_server\client.py` ينتهي برمز 0.
+
+### التمرين 4.4: Streamable HTTP + Roots + Sampling
+
+- **What:** تشغيل الخادم الموسّع عبر HTTP، وإضافة Roots وSampling من جهة العميل.
+- **Why:** لفهم طلبات يبدأها الخادم نحو العميل (server-initiated requests).
+- **How:** العميل يمرر `list_roots_callback` و`sampling_callback`؛ الخادم
+  يستدعي `ctx.session.list_roots()` و`ctx.session.create_message()`.
+- **Expect:** جذر `workspace` يظهر، وملخص للملف يُولد عبر Ollama المحلي
+  (أو ملخص استخراجي إن لم يوجد LLM).
+- **Verify:** `python module_04_enhanced_server\client_advanced.py --url ...`.
+
+> ملاحظة موثقة: Roots وSampling أصبحتا deprecated في بروتوكول `2026-07-28`
+> (SEP-2577)، لكنهما مدعومتان في `2025-11-25` المستخدم هنا. Elicitation هي
+> المسار الحالي لطلب الموافقة.
+
+### التمرين 4.5: Elicitation والصلاحيات
+
+- **What:** الخادم يطلب موافقة المستخدم قبل الكتابة أو الحذف.
+- **Why:** لا يكفي sandbox للمسار؛ العمليات الحساسة تحتاج موافقة صريحة.
+- **How:** `ctx.elicit(message, schema=ApprovalRequest)`، والعميل يعرض
+  الطلب ويجمع `approve` و`reason`.
+- **Expect:** الكتابة تنجح بعد الموافقة، وتُرفض عند الرفض أو غياب الصلاحية.
+- **Verify:** الاختبار الآلي مع callback موافقة، والتجربة اليدوية مع `y`/`N`.
+
+### التمرين 4.6: ربط الخادم الموسّع بالوكيل
+
+- **What:** استخدام أدوات Module 4 عبر نفس `MCPManager` وLangGraph agent.
+- **Why:** لإثبات أن أي خادم MCP متوافق يعمل مع طبقة الوكيل نفسها.
+- **How:** أضف `MCPServerConfig` يشير إلى `enhanced_server.py` عبر STDIO.
+- **Expect:** أدوات الخادم تظهر في قائمة الوكيل تحت namespace خاص.
+
+---
+
+## 11. إعداد الـ LLM (اختياري)
 
 لا تحتاج أي API مدفوع لإكمال تمارين MCP. الـ LLM مطلوب فقط لاستدلال الوكيل الحي.
 
@@ -523,7 +610,7 @@ LLM_BASE_URL=http://localhost:1234/v1
 
 ---
 
-## 11. تشغيل كل شيء
+## 12. تشغيل كل شيء
 
 ```powershell
 # القائمة الرئيسية
@@ -539,6 +626,15 @@ python module_01_existing_servers\context7\client_stdio.py
 # Module 3
 python module_03_integration\scenarios.py --scenario 4
 
+# Module 4 - Hello World + Enhanced client
+python main.py                                   # options 8 and 9
+python module_04_enhanced_server\client.py
+
+# Module 4 - Advanced client (Roots/Sampling/Elicitation)
+$env:MCP_ALLOW_WRITES = "1"
+python module_04_enhanced_server\enhanced_server.py --transport streamable-http --port 8020   # طرفية 1
+python module_04_enhanced_server\client_advanced.py --url http://127.0.0.1:8020/mcp          # طرفية 2
+
 # الاختبارات
 python -m pytest -q
 ```
@@ -552,7 +648,7 @@ python -m pytest tests\test_external.py -v
 
 ---
 
-## 12. نتائج الاختبار الفعلية
+## 13. نتائج الاختبار الفعلية
 
 تم التشغيل في **2026-12-22** على Windows:
 
@@ -565,7 +661,7 @@ python -m pytest tests\test_external.py -v
 
 | الاختبار | النتيجة |
 |---|---|
-| `pytest -q` (بدون اختبارات خارجية) | ✅ **10 passed, 2 skipped** |
+| `pytest -q` (بدون اختبارات خارجية) | ✅ **13 passed, 2 skipped** |
 | `RUN_EXTERNAL_TESTS=1 pytest tests\test_external.py` | ✅ **2 passed** |
 | Module 1: STDIO connect/list/call/errors | ✅ رمز خروج 0 |
 | Module 1: HTTP server + client | ✅ رمز خروج 0 |
@@ -575,9 +671,13 @@ python -m pytest tests\test_external.py -v
 | Scenario 2 (GitMCP) | ✅ |
 | Scenario 3 (Context7 + GitMCP) | ✅ |
 | Scenario 4 (Local + Context7) | ✅ |
+| Module 4: Hello World server | ✅ أعاد `hello from mcp` |
+| Module 4: Enhanced client (Tools/Resources/Prompts) | ✅ رمز خروج 0 |
+| Module 4: متقدم عبر HTTP (Roots/Sampling/Elicitation) | ✅ كتابة وحذف بعد الموافقة |
+| Module 4: اختبارات sandbox والصلاحيات | ✅ 3 اختبارات ناجحة |
 | Tool name collision | ✅ اختبار آلي |
 | Agent tool selection (scripted model) | ✅ اختبار آلي |
-| القائمة التفاعلية | ✅ اختيارات 7 و4 و2 و0 |
+| القائمة التفاعلية | ✅ اختيارات 10 و8 و7 و4 و2 و0 |
 | Agent reasoning حي — Scenario 1 (Ollama) | ✅ اختار الأداتين وأجاب |
 | Agent reasoning متعدد الخوادم — Scenario 4 (Ollama) | ✅ استدعى local ثم Context7 وأجاب |
 
@@ -588,7 +688,7 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 13. استكشاف الأخطاء وإصلاحها
+## 14. استكشاف الأخطاء وإصلاحها
 
 | المشكلة | السبب المحتمل | الحل |
 |---|---|---|
@@ -609,13 +709,16 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 14. الأمان
+## 15. الأمان
 
 - لا مفاتيح في الكود؛ `.env` فقط وهو مستبعد من Git.
 - `.env.example` يحتوي أسماء المتغيرات دون قيم.
 - خوادم MCP المحلية تستمع على `localhost` فقط، وتُرفض العناوين الأخرى.
 - لا تنفيذ أوامر shell من مدخلات المستخدم.
-- لا وصول غير مقيد إلى الملفات.
+- لا وصول غير مقيد إلى الملفات: Module 4 يحصر الوصول في `MCP_WORKSPACE`
+  ويرفض المسارات المطلقة و`..` والهروب عبر symlinks.
+- الكتابة والحذف معطّلان افتراضيًا، ويتطلبان `MCP_ALLOW_WRITES=1` وموافقة
+  المستخدم عبر Elicitation.
 - وسائط الأدوات تُتحقق بـ JSON Schema في العميل وبـ Pydantic في الخادم.
 - `SecretFilter` يخفي المفاتيح من السجلات.
 - لا قواعد بيانات إنتاجية ولا خدمات عامة مكشوفة.
@@ -623,7 +726,7 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 15. الحدود وما لم يتم التحقق منه
+## 16. الحدود وما لم يتم التحقق منه
 
 - استدلال الوكيل اختُبر محليًا عبر Ollama `qwen2.5:7b` (Scenario 1 وScenario 4
   متعدد الخوادم). مزوّدون أو موديلات أخرى لم تُختبر، لكن الواجهة عامة
@@ -631,17 +734,24 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 - الموديلات الصغيرة قد تختار أداة غير مناسبة أو تكرر الاستدعاء؛ هذا سلوك
   الموديل وليس خطأً في MCP. استخدم موديلًا يدعم tool calling.
 - Context7 وGitMCP خدمات خارجية قد تتغير أدواتها أو إصداراتها.
+- Roots وSampling أصبحتا deprecated في بروتوكول `2026-07-28` (SEP-2577)،
+  لكنهما مدعومتان في `2025-11-25` المستخدم هنا. Elicitation هي المسار الحالي
+  لطلب الموافقة.
 - المختبر اختُبر على Windows/Python 3.15.1؛ الهدف 3.12+ لكن إصدارات أخرى
   لم تُختبر هنا.
 - لا يهدف المشروع للإنتاج أو للنشر أو للتعامل مع قواعد بيانات حقيقية.
 
 ---
 
-## 16. ما تعلمناه
+## 17. ما تعلمناه
 
 - **MCP:** بروتوكول موحّد بين hosts وclients وservers.
 - **Transports:** STDIO للعمليات المحلية، Streamable HTTP للشبكة.
 - **Tools:** discovery ثم execution بعقد واضح.
+- **Resources وPrompts:** قدرات إضافية للبيانات والقوالب، لا مجرد دوال.
+- **Roots وSampling:** طلبات يبدأها الخادم نحو العميل ضمن حدود معلنة.
+- **Elicitation:** موافقة صريحة من المستخدم قبل العمليات الحساسة.
+- **Sandbox:** تقييد الملفات بجذر واحد والتحقق من المسارات قبل أي وصول.
 - **Async:** كل I/O عبر `async/await` وcontext managers.
 - **LangGraph:** حالة وعقد وحواف شرطية.
 - **ReAct:** تفكير → أداة → ملاحظة → تفكير → إجابة.
@@ -650,7 +760,7 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 17. مراجع
+## 18. مراجع
 
 - MCP Specification: <https://modelcontextprotocol.io>
 - MCP Python SDK: <https://py.sdk.modelcontextprotocol.io>

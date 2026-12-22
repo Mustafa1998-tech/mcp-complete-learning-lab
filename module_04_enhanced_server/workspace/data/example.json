@@ -1,0 +1,5 @@
+{
+  "lab": "MCP Complete Learning Lab",
+  "module": "Enhanced MCP Server",
+  "features": ["tools", "resources", "prompts", "roots", "sampling", "elicitation"]
+}
