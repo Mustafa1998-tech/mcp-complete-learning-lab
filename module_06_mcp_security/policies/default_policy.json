@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "default_decision": "DENY",
+  "workspace_roots": [
+    "module_06_mcp_security/servers/workspace"
+  ],
+  "rules": [
+    {
+      "tool": "list_workspace_files",
+      "operation": "read",
+      "risk": "LOW",
+      "decision": "ALLOW",
+      "workspace_only": true
+    },
+    {
+      "tool": "read_file",
+      "operation": "read",
+      "risk": "LOW",
+      "decision": "ALLOW",
+      "workspace_only": true
+    },
+    {
+      "tool": "create_file",
+      "operation": "create",
+      "risk": "MEDIUM",
+      "decision": "ALLOW",
+      "workspace_only": true
+    },
+    {
+      "tool": "update_file",
+      "operation": "modify",
+      "risk": "HIGH",
+      "decision": "REQUIRE_APPROVAL",
+      "workspace_only": true
+    },
+    {
+      "tool": "delete_file",
+      "operation": "delete",
+      "risk": "CRITICAL",
+      "decision": "REQUIRE_APPROVAL",
+      "workspace_only": true
+    },
+    {
+      "tool": "run_shell",
+      "operation": "execute",
+      "risk": "CRITICAL",
+      "decision": "DENY"
+    }
+  ]
+}

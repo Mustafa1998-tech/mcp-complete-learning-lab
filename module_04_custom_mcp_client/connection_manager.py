@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 from contextlib import AsyncExitStack
+from typing import Any
 
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
@@ -17,8 +18,13 @@ from shared.logging_config import get_logger
 class MCPConnectionManager:
     """Start a local MCP server and keep its session alive until close()."""
 
-    def __init__(self, config: ClientConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: ClientConfig | None = None,
+        session_kwargs: dict[str, Any] | None = None,
+    ) -> None:
         self.config = config or ClientConfig.default()
+        self.session_kwargs = dict(session_kwargs or {})
         self._stack: AsyncExitStack | None = None
         self.session: ClientSession | None = None
         self.init_result: InitializeResult | None = None
@@ -54,12 +60,12 @@ class MCPConnectionManager:
             read_stream, write_stream = await stack.enter_async_context(
                 stdio_client(params)
             )
+            session_options: dict[str, Any] = {
+                "read_timeout_seconds": self.config.read_timeout_seconds,
+                **self.session_kwargs,
+            }
             session = await stack.enter_async_context(
-                ClientSession(
-                    read_stream,
-                    write_stream,
-                    read_timeout_seconds=self.config.read_timeout_seconds,
-                )
+                ClientSession(read_stream, write_stream, **session_options)
             )
             init_result = await session.initialize()
         except BaseException:

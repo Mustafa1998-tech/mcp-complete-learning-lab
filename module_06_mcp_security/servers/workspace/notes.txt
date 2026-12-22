@@ -1,0 +1,4 @@
+Security notes
+- The policy engine is authoritative.
+- The LLM is advisory only.
+- Approvals are single-use and bound to the exact arguments.

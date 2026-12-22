@@ -1,0 +1,5 @@
+{
+  "environment": "lab",
+  "debug": false,
+  "max_file_bytes": 100000
+}

@@ -29,6 +29,7 @@
 | `module_04_enhanced_server` | خادم MCP موسّع: Tools/Resources/Prompts + Roots/Sampling/Elicitation |
 | `module_04_custom_mcp_client` | عميل MCP مخصص: Connection/Tool/Resource/Prompt managers + CLI |
 | `module_05_advanced_applications` | Base HTTP client + GUI (Tkinter) + AI Host (Roots/Sampling/Elicitation) |
+| `module_06_mcp_security` | Permissions + Policy Engine + Risk + Approvals + Elicitation + GUI + AI Host |
 
 والنتيجة التعليمية مستويان:
 
@@ -167,6 +168,15 @@ MCP-Complete-Learning-Lab/
 │   ├── host_app.py              ← AI Host + Sampling approval
 │   ├── gui_app.py               ← Tkinter GUI
 │   ├── config.py
+│   └── README.md
+│
+├── module_06_mcp_security/
+│   ├── base_client/             ← client, permissions, policy, risk, approvals
+│   ├── gui_client/              ← app + permissions/approvals/audit views
+│   ├── ai_host/                 ← host, agent, risk opinion, elicitation
+│   ├── servers/                 ← secure_demo_server.py + workspace
+│   ├── policies/                ← default_policy.json
+│   ├── tests/                   ← 5 test files
 │   └── README.md
 │
 ├── local_servers/
@@ -729,7 +739,100 @@ python module_05_advanced_applications\gui_app.py  --url http://127.0.0.1:8020/m
 
 ---
 
-## 13. إعداد الـ LLM (اختياري)
+## 13. Module 06 — MCP Security: Permissions & Elicitation
+
+المرحلة الأمنية المتقدمة. الفكرة المركزية:
+
+> **السياسة الحتمية تقرر. الـ LLM يستشير فقط. الموافقة مرتبطة بالعملية نفسها.**
+
+### المكوّنات
+
+| المكوّن | المسؤولية |
+|---|---|
+| `base_client/client.py` | عميل Permission-Aware: كل استدعاء أداة عبر البوابة |
+| `policy_engine.py` | `ALLOW` / `DENY` / `REQUIRE_APPROVAL` من JSON |
+| `risk_assessor.py` | تصنيف مخاطر حتمي LOW/MEDIUM/HIGH/CRITICAL |
+| `approval_manager.py` | موافقات أحادية الاستخدام مربوطة بـ digest الوسائط |
+| `permission_manager.py` | التنسيق + fail closed + Audit Log |
+| `gui_client/` | أدوات، سياسات، موافقات، تدقيق |
+| `ai_host/` | Host ذكي مع رأي LLM استشاري وElicitation |
+| `servers/secure_demo_server.py` | أدوات ملفات آمنة وموارد وقوالب وElicitation |
+
+### التدفق
+
+```text
+Tool call → Policy → Risk → Approval → Revalidation → Consume → Execute → Audit
+```
+
+### التمرين 6.1: Permission-Aware Client
+
+- **What:** عميل لا يملك مسارًا عامًا لتنفيذ أداة يتجاوز السياسة.
+- **Why:** التحقق في الواجهة وحدها لا يكفي.
+- **How:** `call_tool()` → `PermissionManager.authorize_and_execute()`.
+- **Expect:** `read_file` يعمل، `run_shell` يُرفض، والأداة غير المعروفة تُرفض.
+- **Verify:** `test_permissions.py` و`test_security.py`.
+
+### التمرين 6.2: Policy Engine
+
+- **What:** سياسة JSON تحدد السماح والرفض والموافقة.
+- **Why:** يجب أن يكون القرار حتميًا وقابلًا للتدقيق.
+- **How:** rules حسب الأداة + `workspace_only` + `default_decision`.
+- **Expect:** قراءة/إنشاء مسموحان، تعديل/حذف يحتاجان موافقة، unknown مرفوض.
+- **Verify:** `test_policy_engine.py`.
+
+### التمرين 6.3: Risk Assessment
+
+- **What:** تصنيف حتمي للمخاطر حسب الأداة والمسار والوسائط.
+- **Why:** لتفسير سبب خطورة العملية ورفع مستوى الحذر.
+- **How:** `RiskAssessor` + escalation من ALLOW إلى REQUIRE_APPROVAL عند HIGH.
+- **Expect:** حذف = CRITICAL، مسار خارج workspace = CRITICAL.
+- **Verify:** `test_permissions.py` مع استبدال المخاطرة إلى LOW يبقى `DENY`.
+
+### التمرين 6.4: Approval Workflow
+
+- **What:** موافقة المستخدم قبل العمليات الحساسة.
+- **Why:** الحذف والتعديل لا يكفي فيهما فحص المسار.
+- **How:** `ApprovalManager` مع digest، انتهاء صلاحية، واستهلاك مرة واحدة.
+- **Expect:** الموافقة تعمل مرة واحدة فقط، وتغيير الوسائط يبطلها.
+- **Verify:** `test_approvals.py`.
+
+### التمرين 6.5: Elicitation
+
+- **What:** الخادم يطلب معلومات أو تأكيدًا من المستخدم.
+- **Why:** مثال حي: محتوى ناقص أو تأكيد حذف.
+- **How:** `ctx.elicit(...)` في الخادم، و`elicitation_callback` في العميل.
+- **Expect:** accept ينجح، decline/cancel يمنع التنفيذ.
+- **Verify:** `test_elicitation.py`.
+
+> Elicitation ليست بوابة الموافقة على الأدوات. الأولى طلب من **الخادم**،
+> والثانية سياسة داخل **الـ Host**. المختبر يوضح الاثنين منفصلين.
+
+### التمرين 6.6: GUI وAI Host
+
+- **What:** واجهة لإدارة السياسات والموافقات والتدقيق، ومضيف LLM.
+- **Why:** لرؤية القرار الأمني قبل تنفيذه ولمقارنة رأي LLM بالسياسة.
+- **How:** `PermissionAwareClient` في الخلفية + Tkinter، و`MCPHttpClient` للـ Host.
+- **Expect:** تبويبات Tools/Permissions/Approvals/Audit، ورأي LLM يظهر كاستشاري.
+- **Verify:** GUI smoke test، وتشغيل AI Host عبر HTTP مع Ollama.
+
+### التشغيل
+
+```powershell
+# اختبارات الأمان
+python -m pytest module_06_mcp_security\tests -q
+
+# GUI
+python module_06_mcp_security\gui_client\app.py
+# أو: python main.py → option 14
+
+# AI Host
+python module_06_mcp_security\servers\secure_demo_server.py --transport streamable-http --port 8040
+python module_06_mcp_security\ai_host\host.py --url http://127.0.0.1:8040/mcp --request "..."
+```
+
+---
+
+## 14. إعداد الـ LLM (اختياري)
 
 لا تحتاج أي API مدفوع لإكمال تمارين MCP. الـ LLM مطلوب فقط لاستدلال الوكيل الحي.
 
@@ -765,7 +868,7 @@ LLM_BASE_URL=http://localhost:1234/v1
 
 ---
 
-## 14. تشغيل كل شيء
+## 15. تشغيل كل شيء
 
 ```powershell
 # القائمة الرئيسية
@@ -797,6 +900,11 @@ python module_04_custom_mcp_client\cli.py
 python module_05_advanced_applications\host_app.py --url http://127.0.0.1:8020/mcp --request "..."
 python module_05_advanced_applications\gui_app.py  --url http://127.0.0.1:8020/mcp
 
+# Module 06 - Security
+python module_06_mcp_security\gui_client\app.py
+python module_06_mcp_security\servers\secure_demo_server.py --transport streamable-http --port 8040   # طرفية 1
+python module_06_mcp_security\ai_host\host.py --url http://127.0.0.1:8040/mcp --request "..."           # طرفية 2
+
 # الاختبارات
 python -m pytest -q
 ```
@@ -810,7 +918,7 @@ python -m pytest tests\test_external.py -v
 
 ---
 
-## 15. نتائج الاختبار الفعلية
+## 16. نتائج الاختبار الفعلية
 
 تم التشغيل في **2026-12-22** على Windows:
 
@@ -823,7 +931,7 @@ python -m pytest tests\test_external.py -v
 
 | الاختبار | النتيجة |
 |---|---|
-| `pytest -q` (بدون اختبارات خارجية) | ✅ **25 passed, 2 skipped** |
+| `pytest -q` (بدون اختبارات خارجية) | ✅ **60 passed, 3 skipped** |
 | `RUN_EXTERNAL_TESTS=1 pytest tests\test_external.py` | ✅ **2 passed** |
 | Module 1: STDIO connect/list/call/errors | ✅ رمز خروج 0 |
 | Module 1: HTTP server + client | ✅ رمز خروج 0 |
@@ -843,9 +951,14 @@ python -m pytest tests\test_external.py -v
 | Module 05: Elicitation موافقة/رفض | ✅ مغطى بالاختبارات |
 | Module 05: GUI smoke test (Tkinter) | ✅ إنشاء وإغلاق النافذة |
 | Module 05: AI Host عبر HTTP + Sampling (Ollama) | ✅ تشغيل فعلي |
+| Module 06: Policy/Risk/Approvals/Permissions | ✅ 21 اختبارًا أساسيًا |
+| Module 06: Elicitation form accept/reject/cancel | ✅ |
+| Module 06: traversal / audit redaction / client gate | ✅ (symlink skipped) |
+| Module 06: GUI smoke test | ✅ إنشاء وإغلاق |
+| Module 06: AI Host HTTP + approval + Ollama risk opinion | ✅ تشغيل فعلي |
 | Tool name collision | ✅ اختبار آلي |
 | Agent tool selection (scripted model) | ✅ اختبار آلي |
-| القائمة التفاعلية | ✅ اختيارات 12 و10 و8 و7 و4 و2 و0 |
+| القائمة التفاعلية | ✅ اختيارات 15 و12 و10 و8 و7 و4 و2 و0 |
 | Agent reasoning حي — Scenario 1 (Ollama) | ✅ اختار الأداتين وأجاب |
 | Agent reasoning متعدد الخوادم — Scenario 4 (Ollama) | ✅ استدعى local ثم Context7 وأجاب |
 
@@ -854,9 +967,13 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 لم يُستخدم أي API مدفوع. مزوّدو LLM آخرون/موديلات أخرى لم تُختبر هنا،
 لكن الواجهة تدعم أي مزوّد متوافق مع OpenAI عبر `LLM_BASE_URL`.
 
+الـ 3 اختبارات المتخطاة: اختباران خارجيان (يُشغّلان بـ
+`RUN_EXTERNAL_TESTS=1`) واختبار symlink واحد لأن Windows لم يسمح بإنشاء
+symlink في بيئة الإعداد.
+
 ---
 
-## 16. استكشاف الأخطاء وإصلاحها
+## 17. استكشاف الأخطاء وإصلاحها
 
 | المشكلة | السبب المحتمل | الحل |
 |---|---|---|
@@ -877,7 +994,7 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 17. الأمان
+## 18. الأمان
 
 - لا مفاتيح في الكود؛ `.env` فقط وهو مستبعد من Git.
 - `.env.example` يحتوي أسماء المتغيرات دون قيم.
@@ -897,15 +1014,18 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 18. الحدود وما لم يتم التحقق منه
+## 19. الحدود وما لم يتم التحقق منه
 
 - استدلال الوكيل اختُبر محليًا عبر Ollama `qwen2.5:7b` (Scenario 1 وScenario 4
   متعدد الخوادم). مزوّدون أو موديلات أخرى لم تُختبر، لكن الواجهة عامة
   ومتوافقة مع OpenAI.
 - الموديلات الصغيرة قد تختار أداة غير مناسبة أو تكرر الاستدعاء؛ هذا سلوك
   الموديل وليس خطأً في MCP. استخدم موديلًا يدعم tool calling.
-- GUI: تم اختبار إنشاء النافذة وإغلاقها آليًا (smoke test)، لكن التفاعل اليدوي
-  الكامل بالنقر لم يُختبر آليًا. منطق MCP الذي تستخدمه الواجهة مغطى بالاختبارات.
+- GUI: تم اختبار إنشاء النوافذ وإغلاقها آليًا (smoke tests)، لكن التفاعل اليدوي
+  الكامل بالنقر لم يُختبر آليًا. منطق MCP الذي تستخدمه الواجهات مغطى بالاختبارات.
+- في Module 06: الموافقات وسجل التدقيق في الذاكرة، وتنتهي بولادة العملية.
+  URL-mode Elicitation مدعوم في المعالج لكن لا توجد أداة خادم تستخدمه هنا.
+  اختبار symlink تُخطي إذا لم تسمح Windows بإنشاء symlink.
 - خيار القائمة 11 (CLI متداخل) لا يمكن اختباره آليًا عبر أنبوب stdin بسبب
   read-ahead بين العملية الأم والفرعية؛ CLI نفسه مغطى بـ `test_cli_smoke`.
 - Context7 وGitMCP خدمات خارجية قد تتغير أدواتها أو إصداراتها.
@@ -918,15 +1038,19 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 19. ما تعلمناه
+## 20. ما تعلمناه
 
 - **MCP:** بروتوكول موحّد بين hosts وclients وservers.
 - **Transports:** STDIO للعمليات المحلية، Streamable HTTP للشبكة.
 - **Tools:** discovery ثم execution بعقد واضح.
 - **Resources وPrompts:** قدرات إضافية للبيانات والقوالب، لا مجرد دوال.
 - **Roots وSampling:** طلبات يبدأها الخادم نحو العميل ضمن حدود معلنة.
-- **Elicitation:** موافقة صريحة من المستخدم قبل العمليات الحساسة.
+- **Elicitation:** طلب معلومات أو تأكيد من المستخدم عبر MCP.
+- **Policy-based access control:** قرار حتمي `ALLOW`/`DENY`/`REQUIRE_APPROVAL`.
+- **Approval binding:** موافقة أحادية الاستخدام مرتبطة بالأداة والوسائط.
+- **Risk assessment:** تصنيف حتمي للمخاطر، ورأي LLM استشاري فقط.
 - **Sandbox:** تقييد الملفات بجذر واحد والتحقق من المسارات قبل أي وصول.
+- **Fail closed:** أي خطأ في التقييم الأمني يعني الرفض.
 - **Async:** كل I/O عبر `async/await` وcontext managers.
 - **LangGraph:** حالة وعقد وحواف شرطية.
 - **ReAct:** تفكير → أداة → ملاحظة → تفكير → إجابة.
@@ -935,7 +1059,7 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 20. مراجع
+## 21. مراجع
 
 - MCP Specification: <https://modelcontextprotocol.io>
 - MCP Python SDK: <https://py.sdk.modelcontextprotocol.io>

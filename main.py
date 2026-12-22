@@ -53,6 +53,8 @@ MENU = """
 [11] Module 04b - Custom MCP Client (interactive CLI)
 [12] Module 05 - AI Host over HTTP (local LLM)
 [13] Module 05 - GUI Client (Tkinter)
+[14] Module 06 - Security GUI Client (permissions/approvals/audit)
+[15] Module 06 - AI Security Host (HTTP + local LLM)
 [0] Exit
 """
 
@@ -290,6 +292,41 @@ def _run_gui_demo() -> None:
         _stop_server(server)
 
 
+def _run_security_host() -> None:
+    request = input("Request for the security host: ").strip()
+    if not request:
+        print("Cancelled.")
+        return
+    port = 8040
+    workspace = ROOT / "module_06_mcp_security" / "servers" / "workspace"
+    server = subprocess.Popen(
+        [
+            sys.executable,
+            str(ROOT / "module_06_mcp_security/servers/secure_demo_server.py"),
+            "--transport",
+            "streamable-http",
+            "--port",
+            str(port),
+        ],
+        cwd=str(ROOT),
+        env={
+            **os.environ,
+            "MCP_SECURE_WORKSPACE": str(workspace),
+            "PYTHONUTF8": "1",
+        },
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        _wait_for_port(port)
+        _run_script(
+            "module_06_mcp_security/ai_host/host.py",
+            args=["--url", f"http://127.0.0.1:{port}/mcp", "--request", request],
+        )
+    finally:
+        _stop_server(server)
+
+
 def _run_scenario_menu() -> None:
     list_scenarios()
     raw = input("Scenario number (1-4): ").strip()
@@ -331,6 +368,8 @@ def main() -> int:
         "11": lambda: _run_script("module_04_custom_mcp_client/cli.py"),
         "12": _run_host_demo,
         "13": _run_gui_demo,
+        "14": lambda: _run_script("module_06_mcp_security/gui_client/app.py"),
+        "15": _run_security_host,
     }
 
     while True:
