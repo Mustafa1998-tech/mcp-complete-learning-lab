@@ -11,6 +11,8 @@
 > المشروع تعليمي وليس منصة إنتاج. لا يحتوي على قاعدة بيانات أو Docker أو
 > واجهة رسومية أو microservices.
 
+🔗 **المستودع:** <https://github.com/Mustafa1998-tech/mcp-complete-learning-lab>
+
 ---
 
 ## 1. ما هذا المشروع؟
@@ -49,7 +51,16 @@ Context7 عبر HTTP وGitMCP لا يحتاجان Node.js. Node.js مطلوب ف
 
 ## 3. الإعداد السريع (PowerShell)
 
-من داخل مجلد المشروع:
+### أ) جلب المشروع من GitHub
+
+```powershell
+git clone https://github.com/Mustafa1998-tech/mcp-complete-learning-lab.git
+cd mcp-complete-learning-lab
+```
+
+أو نزّل ZIP من صفحة المستودع وفك الضغط ثم افتح PowerShell داخل المجلد.
+
+### ب) الإعداد
 
 ```powershell
 # التحقق من Python
