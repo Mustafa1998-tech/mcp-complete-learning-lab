@@ -25,6 +25,8 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import unquote, urlparse
+from urllib.request import url2pathname
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -160,6 +162,37 @@ async def client_roots(ctx: Context) -> list[str]:
 
 
 @mcp.tool()
+async def read_root_file(path: str, ctx: Context) -> str:
+    """Read a file only if it is inside a root approved by the client.
+
+    Args:
+        path: File path relative to one of the client's declared roots.
+    """
+    with _tool_errors():
+        relative = Path(path)
+        if relative.is_absolute():
+            raise ToolError("Absolute paths are not allowed.")
+        if ".." in relative.parts:
+            raise ToolError("'..' is not allowed in paths.")
+
+        try:
+            roots_result = await ctx.session.list_roots()
+        except Exception as exc:  # noqa: BLE001 - roots are optional
+            raise ToolError(f"Roots are unavailable: {exc}") from exc
+
+        for root in roots_result.roots:
+            parsed = urlparse(str(root.uri))
+            if parsed.scheme != "file":
+                continue
+            root_path = Path(url2pathname(unquote(parsed.path))).resolve()
+            candidate = (root_path / relative).resolve()
+            if candidate.is_relative_to(root_path) and candidate.is_file():
+                return candidate.read_text(encoding="utf-8", errors="replace")
+
+        raise ToolError("File not found inside the client's approved roots.")
+
+
+@mcp.tool()
 async def summarize_file(path: str, ctx: Context) -> str:
     """Summarize a file using the client's LLM via MCP Sampling.
 
@@ -211,6 +244,12 @@ def workspace_file(path: str) -> str:
     return get_sandbox().read_text(path)
 
 
+@mcp.resource("workspace://files")
+def workspace_file_list() -> str:
+    """List every file in the workspace as JSON."""
+    return json.dumps(get_sandbox().list_files("."), ensure_ascii=False, indent=2)
+
+
 # ------------------------------------------------------------------------- prompts
 @mcp.prompt()
 def review_file(path: str) -> str:
@@ -221,6 +260,15 @@ def review_file(path: str) -> str:
         "2. Summarize its purpose.\n"
         "3. Point out bugs, risks, or unclear parts.\n"
         "4. Suggest concrete improvements."
+    )
+
+
+@mcp.prompt()
+def summarize_file_prompt(path: str, style: str = "concise") -> str:
+    """Create a summarization prompt for a workspace file."""
+    return (
+        f"Summarize the workspace file '{path}' in a {style} style.\n"
+        "Use the read_file tool to get its content first, then summarize it."
     )
 
 

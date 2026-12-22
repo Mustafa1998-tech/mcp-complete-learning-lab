@@ -27,6 +27,8 @@
 | `module_02_mcp_application` | MCP Manager + Tool Adapter + LangGraph ReAct agent |
 | `module_03_integration` | أربعة سيناريوهات متعددة الخوادم |
 | `module_04_enhanced_server` | خادم MCP موسّع: Tools/Resources/Prompts + Roots/Sampling/Elicitation |
+| `module_04_custom_mcp_client` | عميل MCP مخصص: Connection/Tool/Resource/Prompt managers + CLI |
+| `module_05_advanced_applications` | Base HTTP client + GUI (Tkinter) + AI Host (Roots/Sampling/Elicitation) |
 
 والنتيجة التعليمية مستويان:
 
@@ -150,6 +152,23 @@ MCP-Complete-Learning-Lab/
 │   ├── README.md
 │   └── workspace/               ← المساحة الوحيدة المسموحة للملفات
 │
+├── module_04_custom_mcp_client/
+│   ├── connection_manager.py
+│   ├── tool_manager.py
+│   ├── resource_manager.py
+│   ├── prompt_manager.py
+│   ├── client.py
+│   ├── cli.py
+│   ├── config.py
+│   └── README.md
+│
+├── module_05_advanced_applications/
+│   ├── http_client.py           ← طبقة HTTP مشتركة
+│   ├── host_app.py              ← AI Host + Sampling approval
+│   ├── gui_app.py               ← Tkinter GUI
+│   ├── config.py
+│   └── README.md
+│
 ├── local_servers/
 │   ├── demo_server.py
 │   └── README.md
@@ -160,6 +179,8 @@ MCP-Complete-Learning-Lab/
 │   ├── test_mcp_manager.py
 │   ├── test_agent.py
 │   ├── test_enhanced_server.py
+│   ├── test_custom_client.py
+│   ├── test_advanced_applications.py
 │   └── test_external.py
 │
 └── shared/
@@ -574,7 +595,141 @@ python module_03_integration\scenarios.py --scenario 4
 
 ---
 
-## 11. إعداد الـ LLM (اختياري)
+## 11. Module 04 (Lab B) — Custom MCP Client
+
+هذه وحدة مستقلة تبني عميلًا مخصصًا بطبقات صغيرة فوق خادمنا المحلي.
+التفاصيل في `module_04_custom_mcp_client/README.md`.
+
+| الملف | المسؤولية |
+|---|---|
+| `connection_manager.py` | تشغيل الخادم وفتح/إغلاق جلسة STDIO |
+| `tool_manager.py` | اكتشاف الأدوات، التحقق من الوسائط، الاستدعاء |
+| `resource_manager.py` | اكتشاف الموارد وقراءتها |
+| `prompt_manager.py` | اكتشاف القوالب وجلبها |
+| `client.py` | واجهة تجمع المديرين |
+| `cli.py` | قائمة طرفية تفاعلية |
+
+### التمرين 4B.1: Connection Management
+
+- **What:** تشغيل خادم MCP محلي كعملية فرعية وإدارة حياتها.
+- **Why:** الجلسة يجب أن تُفتح مرة واحدة وتُغلق دائمًا، حتى عند الفشل.
+- **How:** `AsyncExitStack` + `stdio_client` + `ClientSession.initialize()`.
+- **Expect:** `Connected to Enhanced MCP Server 1.0.0`.
+- **Verify:** `test_failed_connection_is_clean` و`test_custom_client_full_flow`.
+
+### التمرين 4B.2: Tools
+
+- **What:** عرض الأدوات ووصفها وinput schema ثم استدعاء واحدة.
+- **Why:** الأداة بلا schema واضح لا يمكن للوكيل استخدامها بأمان.
+- **How:** `list_tools()` ثم تحقق `jsonschema` ثم `call_tool()`.
+- **Expect:** `read_file(README.md)` ينجح، و`read_file()` بلا path يفشل، وأداة
+  غير موجودة تفشل.
+- **Verify:** نفس الاختبارات أعلاه.
+
+### التمرين 4B.3 و4B.4: Resources وPrompts
+
+- **What:** قراءة `workspace://info` وجلب قالب `review_file`.
+- **Why:** Tool فعل، Resource بيانات، Prompt قالب؛ ثلاثة عقود مختلفة.
+- **How:** `list_resources` + `read_resource`، و`list_prompts` + `get_prompt`.
+- **Expect:** محتوى مورد نصي، ورسالة prompt واحدة على الأقل.
+- **Verify:** `test_custom_client_full_flow`.
+
+### التمرين 4B.5: CLI
+
+- **What:** قائمة من 1 إلى 8 و0 للخروج.
+- **Why:** تجربة تعلم يدوية بلا واجهة رسومية.
+- **How:** `asyncio.to_thread(input, ...)` داخل event loop واحد.
+- **Expect:** الاتصال، عرض الأدوات، قراءة مورد، الخروج النظيف.
+- **Verify:** `test_cli_smoke` (مدخلات `1, 2, 0`).
+
+```powershell
+python module_04_custom_mcp_client\cli.py
+# أو: python main.py  →  option 11
+```
+
+---
+
+## 12. Module 05 — Advanced MCP Applications
+
+ثلاثة تطبيقات فوق Streamable HTTP، وتفاصيلها في
+`module_05_advanced_applications/README.md`:
+
+1. **Base HTTP client** (`http_client.py`).
+2. **GUI client** (`gui_app.py`، Tkinter).
+3. **AI-powered Host** (`host_app.py`).
+
+### Roots
+
+العميل يعلن الجذور المسموحة للخادم:
+
+```text
+Client → list_roots → [file:///.../workspace]
+Server → يتحقق قبل أي وصول للملفات
+```
+
+Roots ليست تفويضًا كاملًا؛ الخادم يجب أن يتحقق من المسارات بنفسه. أداة
+`read_root_file` ترفض `..` والمسارات المطلقة وتتحقق من الجذر المعلن.
+
+### Sampling
+
+```text
+Server → sampling/createMessage
+Client → يمرر الطلب إلى Host
+Host  → سياسة + موافقة + استدعاء LLM
+Host  → يعيد النص إلى Client → Server
+```
+
+مفاتيح الـ LLM تبقى في الـ Host، ولا يصل إليها الخادم.
+
+### التمارين
+
+#### التمرين 5.1: Base HTTP Client
+
+- **What:** طبقة مشتركة للاتصال واكتشاف القدرات واستدعائها.
+- **Why:** GUI والـ Host يحتاجان نفس منطق النقل دون تكرار.
+- **How:** `MCPHttpClient` + `HttpConfig` + Roots callback + تمرير handlers.
+- **Expect:** اتصال، 7 أدوات، موردان، قالبان.
+- **Verify:** `test_http_client_lifecycle_and_capabilities`.
+
+#### التمرين 5.2: GUI Client
+
+- **What:** واجهة Tkinter لعرض الأدوات والموارد والقوالب وتنفيذها.
+- **Why:** تجربة يدوية تظهر input schema بصريًا.
+- **How:** `AsyncWorker` يشغّل event loop في thread منفصل، والواجهة تستقبل
+  النتائج عبر `root.after`. منطق MCP يبقى في `MCPHttpClient`.
+- **Expect:** نافذة بأربع مناطق: الاتصال، Tools، Resources، Prompts، Result.
+- **Verify:** GUI smoke test (إنشاء النافذة وإغلاقها). التفاعل بالنقر
+  الكامل لم يُختبر آليًا.
+
+#### التمرين 5.3: AI Host
+
+- **What:** مضيف LLM يستخدم أدوات MCP ويوافق على Sampling.
+- **Why:** يوضح من يملك الـ LLM ومن يملك الأدوات.
+- **How:** `run_react_agent` + `build_structured_tool` + sampling handler
+  يفحص السياسة ويستدعي Ollama.
+- **Expect:** خطوات ReAct تظهر، وكل Sampling request يمر عبر Host.
+- **Verify:** تشغيل فعلي عبر HTTP مع `qwen2.5:7b`.
+
+#### التمرين 5.4: الموافقة والرفض وفشل المزوّد
+
+- **What:** اختبار قبول/رفض Sampling وElicitation وفشل LLM.
+- **Why:** الحالات السلبية جزء من العقد.
+- **How:** handlers تعيد `ErrorData` أو `ElicitResult`.
+- **Expect:** رفض Sampling يظهر كـ `Sampling failed`، ورفض الكتابة يمنعها.
+- **Verify:** اختبارات `test_sampling_rejected_or_provider_failure` و
+  `test_elicitation_declined`.
+
+```powershell
+# الخادم ثم الـ Host أو الـ GUI
+$env:MCP_ALLOW_WRITES = "1"
+python module_04_enhanced_server\enhanced_server.py --transport streamable-http --port 8020
+python module_05_advanced_applications\host_app.py --url http://127.0.0.1:8020/mcp --request "..."
+python module_05_advanced_applications\gui_app.py  --url http://127.0.0.1:8020/mcp
+```
+
+---
+
+## 13. إعداد الـ LLM (اختياري)
 
 لا تحتاج أي API مدفوع لإكمال تمارين MCP. الـ LLM مطلوب فقط لاستدلال الوكيل الحي.
 
@@ -610,7 +765,7 @@ LLM_BASE_URL=http://localhost:1234/v1
 
 ---
 
-## 12. تشغيل كل شيء
+## 14. تشغيل كل شيء
 
 ```powershell
 # القائمة الرئيسية
@@ -635,6 +790,13 @@ $env:MCP_ALLOW_WRITES = "1"
 python module_04_enhanced_server\enhanced_server.py --transport streamable-http --port 8020   # طرفية 1
 python module_04_enhanced_server\client_advanced.py --url http://127.0.0.1:8020/mcp          # طرفية 2
 
+# Module 04b - Custom MCP Client (interactive)
+python module_04_custom_mcp_client\cli.py
+
+# Module 05 - Advanced applications
+python module_05_advanced_applications\host_app.py --url http://127.0.0.1:8020/mcp --request "..."
+python module_05_advanced_applications\gui_app.py  --url http://127.0.0.1:8020/mcp
+
 # الاختبارات
 python -m pytest -q
 ```
@@ -648,7 +810,7 @@ python -m pytest tests\test_external.py -v
 
 ---
 
-## 13. نتائج الاختبار الفعلية
+## 15. نتائج الاختبار الفعلية
 
 تم التشغيل في **2026-12-22** على Windows:
 
@@ -661,7 +823,7 @@ python -m pytest tests\test_external.py -v
 
 | الاختبار | النتيجة |
 |---|---|
-| `pytest -q` (بدون اختبارات خارجية) | ✅ **13 passed, 2 skipped** |
+| `pytest -q` (بدون اختبارات خارجية) | ✅ **25 passed, 2 skipped** |
 | `RUN_EXTERNAL_TESTS=1 pytest tests\test_external.py` | ✅ **2 passed** |
 | Module 1: STDIO connect/list/call/errors | ✅ رمز خروج 0 |
 | Module 1: HTTP server + client | ✅ رمز خروج 0 |
@@ -675,9 +837,15 @@ python -m pytest tests\test_external.py -v
 | Module 4: Enhanced client (Tools/Resources/Prompts) | ✅ رمز خروج 0 |
 | Module 4: متقدم عبر HTTP (Roots/Sampling/Elicitation) | ✅ كتابة وحذف بعد الموافقة |
 | Module 4: اختبارات sandbox والصلاحيات | ✅ 3 اختبارات ناجحة |
+| Module 04b: Custom client + CLI | ✅ 3 اختبارات ناجحة |
+| Module 05: HTTP client، Roots update | ✅ 9 اختبارات ناجحة |
+| Module 05: Sampling مقبول/مرفوض/فشل المزوّد | ✅ مغطى بالاختبارات |
+| Module 05: Elicitation موافقة/رفض | ✅ مغطى بالاختبارات |
+| Module 05: GUI smoke test (Tkinter) | ✅ إنشاء وإغلاق النافذة |
+| Module 05: AI Host عبر HTTP + Sampling (Ollama) | ✅ تشغيل فعلي |
 | Tool name collision | ✅ اختبار آلي |
 | Agent tool selection (scripted model) | ✅ اختبار آلي |
-| القائمة التفاعلية | ✅ اختيارات 10 و8 و7 و4 و2 و0 |
+| القائمة التفاعلية | ✅ اختيارات 12 و10 و8 و7 و4 و2 و0 |
 | Agent reasoning حي — Scenario 1 (Ollama) | ✅ اختار الأداتين وأجاب |
 | Agent reasoning متعدد الخوادم — Scenario 4 (Ollama) | ✅ استدعى local ثم Context7 وأجاب |
 
@@ -688,7 +856,7 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 14. استكشاف الأخطاء وإصلاحها
+## 16. استكشاف الأخطاء وإصلاحها
 
 | المشكلة | السبب المحتمل | الحل |
 |---|---|---|
@@ -709,7 +877,7 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 15. الأمان
+## 17. الأمان
 
 - لا مفاتيح في الكود؛ `.env` فقط وهو مستبعد من Git.
 - `.env.example` يحتوي أسماء المتغيرات دون قيم.
@@ -719,6 +887,9 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
   ويرفض المسارات المطلقة و`..` والهروب عبر symlinks.
 - الكتابة والحذف معطّلان افتراضيًا، ويتطلبان `MCP_ALLOW_WRITES=1` وموافقة
   المستخدم عبر Elicitation.
+- Roots تُعلن الجذور المسموحة، لكنها ليست تفويضًا كاملًا: الخادم يتحقق من
+  المسارات قبل الوصول.
+- في Sampling، مفاتيح الـ LLM تبقى داخل الـ Host ولا يصل إليها الخادم.
 - وسائط الأدوات تُتحقق بـ JSON Schema في العميل وبـ Pydantic في الخادم.
 - `SecretFilter` يخفي المفاتيح من السجلات.
 - لا قواعد بيانات إنتاجية ولا خدمات عامة مكشوفة.
@@ -726,13 +897,17 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 16. الحدود وما لم يتم التحقق منه
+## 18. الحدود وما لم يتم التحقق منه
 
 - استدلال الوكيل اختُبر محليًا عبر Ollama `qwen2.5:7b` (Scenario 1 وScenario 4
   متعدد الخوادم). مزوّدون أو موديلات أخرى لم تُختبر، لكن الواجهة عامة
   ومتوافقة مع OpenAI.
 - الموديلات الصغيرة قد تختار أداة غير مناسبة أو تكرر الاستدعاء؛ هذا سلوك
   الموديل وليس خطأً في MCP. استخدم موديلًا يدعم tool calling.
+- GUI: تم اختبار إنشاء النافذة وإغلاقها آليًا (smoke test)، لكن التفاعل اليدوي
+  الكامل بالنقر لم يُختبر آليًا. منطق MCP الذي تستخدمه الواجهة مغطى بالاختبارات.
+- خيار القائمة 11 (CLI متداخل) لا يمكن اختباره آليًا عبر أنبوب stdin بسبب
+  read-ahead بين العملية الأم والفرعية؛ CLI نفسه مغطى بـ `test_cli_smoke`.
 - Context7 وGitMCP خدمات خارجية قد تتغير أدواتها أو إصداراتها.
 - Roots وSampling أصبحتا deprecated في بروتوكول `2026-07-28` (SEP-2577)،
   لكنهما مدعومتان في `2025-11-25` المستخدم هنا. Elicitation هي المسار الحالي
@@ -743,7 +918,7 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 17. ما تعلمناه
+## 19. ما تعلمناه
 
 - **MCP:** بروتوكول موحّد بين hosts وclients وservers.
 - **Transports:** STDIO للعمليات المحلية، Streamable HTTP للشبكة.
@@ -760,7 +935,7 @@ Context7 وGitMCP واستدلال الوكيل عبر LLM محلي (Ollama `qwe
 
 ---
 
-## 18. مراجع
+## 20. مراجع
 
 - MCP Specification: <https://modelcontextprotocol.io>
 - MCP Python SDK: <https://py.sdk.modelcontextprotocol.io>

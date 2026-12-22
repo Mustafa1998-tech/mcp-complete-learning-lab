@@ -50,6 +50,9 @@ MENU = """
 [8] Module 4 - Hello World server ("hello from mcp")
 [9] Module 4 - Enhanced client (Tools/Resources/Prompts)
 [10] Module 4 - Advanced client (HTTP + Roots/Sampling/Elicitation)
+[11] Module 04b - Custom MCP Client (interactive CLI)
+[12] Module 05 - AI Host over HTTP (local LLM)
+[13] Module 05 - GUI Client (Tkinter)
 [0] Exit
 """
 
@@ -217,6 +220,76 @@ def _run_advanced_demo() -> None:
             server.kill()
 
 
+def _start_demo_server(port: int) -> subprocess.Popen:
+    workspace = ROOT / "module_04_enhanced_server" / "workspace"
+    server = subprocess.Popen(
+        [
+            sys.executable,
+            str(ROOT / "module_04_enhanced_server/enhanced_server.py"),
+            "--transport",
+            "streamable-http",
+            "--port",
+            str(port),
+        ],
+        cwd=str(ROOT),
+        env={
+            **os.environ,
+            "MCP_ALLOW_WRITES": "1",
+            "MCP_WORKSPACE": str(workspace),
+            "PYTHONUTF8": "1",
+        },
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        _wait_for_port(port)
+    except Exception:
+        server.terminate()
+        raise
+    return server
+
+
+def _stop_server(server: subprocess.Popen) -> None:
+    server.terminate()
+    try:
+        server.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        server.kill()
+
+
+def _run_host_demo() -> None:
+    request = input("Request for the AI host: ").strip()
+    if not request:
+        print("Cancelled.")
+        return
+    port = 8022
+    server = _start_demo_server(port)
+    try:
+        _run_script(
+            "module_05_advanced_applications/host_app.py",
+            args=[
+                "--url",
+                f"http://127.0.0.1:{port}/mcp",
+                "--request",
+                request,
+            ],
+        )
+    finally:
+        _stop_server(server)
+
+
+def _run_gui_demo() -> None:
+    port = 8023
+    server = _start_demo_server(port)
+    try:
+        _run_script(
+            "module_05_advanced_applications/gui_app.py",
+            args=["--url", f"http://127.0.0.1:{port}/mcp"],
+        )
+    finally:
+        _stop_server(server)
+
+
 def _run_scenario_menu() -> None:
     list_scenarios()
     raw = input("Scenario number (1-4): ").strip()
@@ -255,6 +328,9 @@ def main() -> int:
         "8": lambda: asyncio.run(_hello_world_demo()),
         "9": lambda: _run_script("module_04_enhanced_server/client.py"),
         "10": _run_advanced_demo,
+        "11": lambda: _run_script("module_04_custom_mcp_client/cli.py"),
+        "12": _run_host_demo,
+        "13": _run_gui_demo,
     }
 
     while True:

@@ -68,10 +68,17 @@ async def test_server_capabilities_and_permission_errors(tmp_path: Path) -> None
             assert init.server_info.name == "Enhanced MCP Server"
 
             tools = {tool.name for tool in (await session.list_tools()).tools}
-            assert {"list_files", "read_file", "write_file", "client_roots", "summarize_file"} <= tools
+            assert {
+                "list_files",
+                "read_file",
+                "write_file",
+                "client_roots",
+                "read_root_file",
+                "summarize_file",
+            } <= tools
 
             resources = {str(r.uri) for r in (await session.list_resources()).resources}
-            assert "workspace://info" in resources
+            assert {"workspace://info", "workspace://files"} <= resources
 
             templates = {
                 template.uri_template
@@ -80,7 +87,7 @@ async def test_server_capabilities_and_permission_errors(tmp_path: Path) -> None
             assert "workspace://files/{path}" in templates
 
             prompts = {prompt.name for prompt in (await session.list_prompts()).prompts}
-            assert "review_file" in prompts
+            assert {"review_file", "summarize_file_prompt"} <= prompts
 
             resource = await session.read_resource("workspace://files/sample.txt")
             assert "sample content" in resource.contents[0].text  # type: ignore[union-attr]
@@ -145,6 +152,17 @@ async def test_roots_sampling_and_approved_write(tmp_path: Path) -> None:
 
             roots = await session.call_tool("client_roots", {})
             assert "test-root" in _text_of(roots)
+
+            root_read = await session.call_tool(
+                "read_root_file", {"path": "sample.txt"}
+            )
+            assert not root_read.is_error
+            assert "content to summarize" in _text_of(root_read)
+
+            root_escape = await session.call_tool(
+                "read_root_file", {"path": "../escape.txt"}
+            )
+            assert root_escape.is_error
 
             summary = await session.call_tool(
                 "summarize_file", {"path": "sample.txt"}
